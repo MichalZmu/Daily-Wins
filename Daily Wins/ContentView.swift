@@ -116,7 +116,7 @@ struct ContentView: View {
 
     private var winsList: some View {
         List {
-            SummarySection(totalWins: store.wins.count, todayWins: store.winsFromToday)
+            SummarySection(totalWins: store.winsFromThisWeek, todayWins: store.winsFromToday)
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
                 .listRowBackground(Color.clear)
 
@@ -158,7 +158,7 @@ private struct SummarySection: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SummaryTile(title: "Łącznie", value: "\(totalWins)", symbol: "sparkles")
+            SummaryTile(title: "W tym tyg", value: "\(totalWins)", symbol: "sparkles")
             SummaryTile(title: "Dzisiaj", value: "\(todayWins)", symbol: "sun.max.fill")
         }
     }

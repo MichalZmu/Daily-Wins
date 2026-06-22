@@ -23,7 +23,15 @@ final class DailyWinsStore: ObservableObject {
     var winsFromToday: Int {
         wins.filter { Calendar.current.isDateInToday($0.date) }.count
     }
-
+    
+    var winsFromThisWeek: Int {
+        guard let weekInterval = Calendar.current.dateInterval(of: .weekOfYear, for: Date()) else {
+            return 0
+        }
+        
+        return wins.filter { weekInterval.contains($0.date) }.count
+    }
+    
     func add(title: String, note: String, date: Date) {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)

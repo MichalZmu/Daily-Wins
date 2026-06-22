@@ -1,7 +1,13 @@
 import Foundation
 
 final class WinsAPI {
-    private let baseURL = URL(string: "http://localhost:3000/api")!
+    private let baseURL: URL = {
+        #if DEBUG
+        URL(string: "http://localhost:3000/api")!
+        #else
+        URL(string: "https://daily-wins-backend.vercel.app/api")!
+        #endif
+    }()
 
     func fetchWins() async throws -> [DailyWin] {
         let url = baseURL.appending(path: "wins")
