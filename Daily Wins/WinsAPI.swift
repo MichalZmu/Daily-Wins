@@ -27,19 +27,20 @@ final class WinsAPI {
                 remoteID: response.id,
                 title: response.title,
                 note: response.note ?? "",
-                date: response.date
+                date: response.date,
+                size: response.size ?? .medium
             )
         }
     }
     
-    func createWin(title: String, note: String, date: Date) async throws {
+    func createWin(title: String, note: String, date: Date, size: WinSize) async throws {
         let url = baseURL.appending(path: "wins")
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         
-        let body = CreateWinRequest(title: title, note: note, date: date)
+        let body = CreateWinRequest(title: title, note: note, date: date, size: size)
         
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -58,6 +59,7 @@ struct CreateWinRequest: Codable {
     let title: String
     let note: String
     let date: Date
+    let size: WinSize
 }
 
 private struct WinResponse: Decodable {
@@ -65,6 +67,7 @@ private struct WinResponse: Decodable {
     let title: String
     let note: String?
     let date: Date
+    let size: WinSize?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -72,6 +75,7 @@ private struct WinResponse: Decodable {
         case title
         case note
         case date
+        case size
     }
 
     init(from decoder: Decoder) throws {
@@ -82,5 +86,6 @@ private struct WinResponse: Decodable {
         title = try container.decode(String.self, forKey: .title)
         note = try container.decodeIfPresent(String.self, forKey: .note)
         date = try container.decode(Date.self, forKey: .date)
+        size = try container.decodeIfPresent(WinSize.self, forKey: .size)
     }
 }

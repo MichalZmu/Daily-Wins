@@ -6,7 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C205B0D830741A0600FAD4C2 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C205B0D730741A0600FAD4C2 /* AppLanguage.swift */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
+		C205B0D730741A0600FAD4C2 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
+		C205B0DB30741C5F00FAD4C2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Localizable.strings; sourceTree = "<group>"; };
+		C205B0DE30741C7300FAD4C2 /* pl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pl; path = Localizable.strings; sourceTree = "<group>"; };
 		C2C3E5122FD5F276009602AB /* Daily Wins.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Daily Wins.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -29,11 +36,30 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		C205B0D930741C5F00FAD4C2 /* en.lproj */ = {
+			isa = PBXGroup;
+			children = (
+				C205B0DA30741C5F00FAD4C2 /* Localizable.strings */,
+			);
+			path = en.lproj;
+			sourceTree = "<group>";
+		};
+		C205B0DC30741C7300FAD4C2 /* pl.lproj */ = {
+			isa = PBXGroup;
+			children = (
+				C205B0DD30741C7300FAD4C2 /* Localizable.strings */,
+			);
+			path = pl.lproj;
+			sourceTree = "<group>";
+		};
 		C2C3E5092FD5F276009602AB = {
 			isa = PBXGroup;
 			children = (
 				C2C3E5142FD5F276009602AB /* Daily Wins */,
 				C2C3E5132FD5F276009602AB /* Products */,
+				C205B0D730741A0600FAD4C2 /* AppLanguage.swift */,
+				C205B0D930741C5F00FAD4C2 /* en.lproj */,
+				C205B0DC30741C7300FAD4C2 /* pl.lproj */,
 			);
 			sourceTree = "<group>";
 		};
@@ -91,6 +117,7 @@
 			knownRegions = (
 				en,
 				Base,
+				pl,
 			);
 			mainGroup = C2C3E5092FD5F276009602AB;
 			minimizedProjectReferenceProxies = 1;
@@ -119,10 +146,30 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C205B0D830741A0600FAD4C2 /* AppLanguage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		C205B0DA30741C5F00FAD4C2 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C205B0DB30741C5F00FAD4C2 /* en */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		C205B0DD30741C7300FAD4C2 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C205B0DE30741C7300FAD4C2 /* pl */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		C2C3E51B2FD5F278009602AB /* Debug */ = {

@@ -6,15 +6,15 @@
 //
 
 import SwiftUI
+import Charts
 
 struct ContentView: View {
     @StateObject private var store = DailyWinsStore()
     @State private var isShowingAddWin = false
-    @State private var isLoadingWins = false
-    @State private var loadingError: String?
-    private let api = WinsAPI()
+    @State private var winToEdit: DailyWin?
+    @State private var rewardMessage: String?
 
-    private var groupedWins: [(date: Date, wins: [DailyWin])] {
+    private var groupedWins: [WinsGroup] {
         let calendar = Calendar.current
         let grouped = Dictionary(grouping: store.wins) { win in
             calendar.startOfDay(for: win.date)
@@ -24,23 +24,73 @@ struct ContentView: View {
             .sorted(by: >)
             .map { date in
                 let wins = grouped[date, default: []].sorted { $0.date > $1.date }
-                return (date, wins)
+                return WinsGroup(date: date, wins: wins)
             }
     }
 
     var body: some View {
+        ZStack {
+            TabView {
+                winsTab
+                    .tabItem {
+                        Label(L10n.text(.winsTab), systemImage: "trophy.fill")
+                    }
+
+                StatsView(
+                    monthlyStats: store.monthlyStats,
+                    currentMonthWins: store.winsFromCurrentMonth
+                )
+                    .tabItem {
+                        Label(L10n.text(.statisticsTab), systemImage: "chart.bar.fill")
+                    }
+            }
+
+            if let rewardMessage {
+                RewardBanner(message: rewardMessage)
+                    .transition(.scale(scale: 0.88).combined(with: .opacity))
+                    .zIndex(1)
+            }
+        }
+        .sheet(isPresented: $isShowingAddWin) {
+            AddWinView { title, note, date, size in
+                store.add(title: title, note: note, date: date, size: size)
+                showReward()
+                print("Dodano sukces: ", title)
+            }
+            
+        }
+        .sheet(item: $winToEdit) { win in
+            EditWinView(win: win) { title, note, date, size in
+                store.update(win, title: title, note: note, date: date, size: size)
+                
+            }
+        }
+    }
+
+    private func showReward() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) {
+            rewardMessage = L10n.randomReward
+        }
+
+        Task {
+            try? await Task.sleep(for: .seconds(2.6))
+            await MainActor.run {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    rewardMessage = nil
+                }
+            }
+        }
+    }
+
+    private var winsTab: some View {
         NavigationStack {
             ZStack {
                 Color(.systemGroupedBackground)
                     .ignoresSafeArea()
 
                 if store.wins.isEmpty {
-                    if isLoadingWins {
-                        ProgressView("Ładowanie sukcesów...")
-                    } else {
-                        EmptyWinsView {
-                            isShowingAddWin = true
-                        }
+                    EmptyWinsView {
+                        isShowingAddWin = true
                     }
                 } else {
                     winsList
@@ -52,103 +102,90 @@ struct ContentView: View {
                     Button {
                         isShowingAddWin = true
                     } label: {
-                        Label("Dodaj sukces", systemImage: "plus.circle.fill")
+                        Label(L10n.text(.addWin), systemImage: "plus.circle.fill")
                     }
                 }
             }
-            .sheet(isPresented: $isShowingAddWin) {
-                AddWinView { title, note, date in
-                    store.add(title: title, note: note, date: date)
-                    
-                    Task {
-                        do {
-                            try await api.createWin(title: title, note: note, date: date)
-                        } catch {
-                            print("Błąd wysyłki do API: ", error)
-                        }
-                    }
-                    print("Dodano sukces: ", title)
-                }
-                
-            }
-            .task {
-                await loadWins()
-            }
-            .refreshable {
-                await loadWins()
-            }
-            .alert("Nie udało się pobrać sukcesów", isPresented: hasLoadingError) {
-                Button("OK", role: .cancel) {
-                    loadingError = nil
-                }
-            } message: {
-                Text(loadingError ?? "")
-            }
-        }
-    }
-
-    private var hasLoadingError: Binding<Bool> {
-        Binding(
-            get: { loadingError != nil },
-            set: { isPresented in
-                if isPresented == false {
-                    loadingError = nil
-                }
-            }
-        )
-    }
-
-    @MainActor
-    private func loadWins() async {
-        isLoadingWins = true
-        defer {
-            isLoadingWins = false
-        }
-
-        do {
-            let wins = try await api.fetchWins()
-            store.replace(with: wins)
-        } catch {
-            loadingError = error.localizedDescription
-            print("Błąd pobierania z API:", error)
         }
     }
 
     private var winsList: some View {
-        List {
-            SummarySection(totalWins: store.winsFromThisWeek, todayWins: store.winsFromToday)
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
-                .listRowBackground(Color.clear)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                SummarySection(totalWins: store.winsFromThisWeek, todayWins: store.winsFromToday)
 
-            ForEach(groupedWins, id: \.date) { group in
-                Section(dateTitle(for: group.date)) {
-                    ForEach(group.wins) { win in
-                        WinRow(win: win)
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    store.delete(win)
-                                } label: {
-                                    Label("Usuń", systemImage: "trash")
-                                }
-                            }
-                    }
+                ForEach(groupedWins) { group in
+                    WinsDaySection(
+                        title: dateTitle(for: group.date),
+                        wins: group.wins,
+                        editAction: { winToEdit = $0 },
+                        deleteAction: store.delete
+                    )
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
     }
 
     private func dateTitle(for date: Date) -> String {
         if Calendar.current.isDateInToday(date) {
-            return "Dzisiaj"
+            return L10n.text(.today)
         }
 
         if Calendar.current.isDateInYesterday(date) {
-            return "Wczoraj"
+            return L10n.text(.yesterday)
         }
 
         return date.formatted(.dateTime.day().month(.wide).year())
+    }
+}
+
+private struct WinsGroup: Identifiable {
+    let date: Date
+    let wins: [DailyWin]
+
+    var id: Date {
+        date
+    }
+}
+
+private struct RewardBanner: View {
+    let message: String
+
+    var body: some View {
+        VStack {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles")
+                    .font(.headline)
+
+                Text(message)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.86, green: 0.62, blue: 0.13),
+                        .orange
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: Capsule()
+            )
+            .shadow(color: .orange.opacity(0.28), radius: 16, y: 8)
+            .padding(.top, 18)
+
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .allowsHitTesting(false)
     }
 }
 
@@ -158,8 +195,8 @@ private struct SummarySection: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SummaryTile(title: "W tym tyg", value: "\(totalWins)", symbol: "sparkles")
-            SummaryTile(title: "Dzisiaj", value: "\(todayWins)", symbol: "sun.max.fill")
+            SummaryTile(title: L10n.text(.thisWeek), value: "\(totalWins)", symbol: "sparkles")
+            SummaryTile(title: L10n.text(.todaySummary), value: "\(todayWins)", symbol: "sun.max.fill")
         }
     }
 }
@@ -192,6 +229,78 @@ private struct SummaryTile: View {
     }
 }
 
+private struct WinsDaySection: View {
+    let title: String
+    let wins: [DailyWin]
+    let editAction: (DailyWin) -> Void
+    let deleteAction: (DailyWin) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                ForEach(wins.indices, id: \.self) { index in
+                    let win = wins[index]
+
+                    HStack(alignment: .center, spacing: 8) {
+                        WinRow(win: win)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                editAction(win)
+                            }
+
+                        Menu {
+                            Button {
+                                editAction(win)
+                            } label: {
+                                Label(L10n.text(.edit), systemImage: "pencil")
+                            }
+
+                            Button(role: .destructive) {
+                                deleteAction(win)
+                            } label: {
+                                Label(L10n.text(.delete), systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 36, height: 36)
+                        }
+                        .accessibilityLabel(L10n.text(.winOptions))
+                    }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 4)
+                        .contextMenu {
+                            Button {
+                                editAction(win)
+                            } label: {
+                                Label(L10n.text(.edit), systemImage: "pencil")
+                            }
+
+                            Button(role: .destructive) {
+                                deleteAction(win)
+                            } label: {
+                                Label(L10n.text(.delete), systemImage: "trash")
+                            }
+                        }
+
+                    if index < wins.count - 1 {
+                        Divider()
+                            .padding(.leading, 14)
+                    }
+                }
+            }
+            .background(.background, in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
 private struct WinRow: View {
     let win: DailyWin
 
@@ -203,9 +312,7 @@ private struct WinRow: View {
 
                 Spacer()
 
-                Text(win.date.formatted(.dateTime.hour().minute()))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                WinSizeBadge(size: win.size)
             }
 
             if win.note.isEmpty == false {
@@ -215,6 +322,111 @@ private struct WinRow: View {
             }
         }
         .padding(.vertical, 6)
+    }
+}
+
+private struct WinSizeBadge: View {
+    let size: WinSize
+
+    var body: some View {
+        Label(size.displayName, systemImage: size.symbolName)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+
+    private var color: Color {
+        switch size {
+        case .small:
+            return .green
+        case .medium:
+            return .yellow
+        case .large:
+            return Color(red: 0.86, green: 0.62, blue: 0.13)
+        }
+    }
+}
+
+private struct StatsView: View {
+    let monthlyStats: [MonthlyWinsStat]
+    let currentMonthWins: Int
+
+    private var bestMonth: MonthlyWinsStat? {
+        monthlyStats.max { $0.count < $1.count }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(.systemGroupedBackground)
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 12) {
+                            SummaryTile(title: L10n.text(.currentMonth), value: "\(currentMonthWins)", symbol: "calendar")
+                            SummaryTile(title: L10n.text(.best), value: "\(bestMonth?.count ?? 0)", symbol: "chart.bar.fill")
+                        }
+
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(L10n.text(.monthlyWins))
+                                .font(.headline)
+
+                            if monthlyStats.allSatisfy({ $0.count == 0 }) {
+                                EmptyStatsView()
+                            } else {
+                                Chart(monthlyStats) { stat in
+                                    BarMark(
+                                        x: .value(L10n.text(.monthAxis), stat.month, unit: .month),
+                                        y: .value(L10n.text(.winsAxis), stat.count)
+                                    )
+                                    .foregroundStyle(.orange)
+                                    .cornerRadius(4)
+                                }
+                                .chartXAxis {
+                                    AxisMarks(values: .stride(by: .month)) { value in
+                                        AxisGridLine()
+                                        AxisValueLabel(format: .dateTime.month(.abbreviated))
+                                    }
+                                }
+                                .chartYAxis {
+                                    AxisMarks(position: .leading, values: .automatic(minimumStride: 1))
+                                }
+                                .chartYScale(domain: 0...max(bestMonth?.count ?? 0, 1))
+                                .frame(height: 260)
+                            }
+                        }
+                        .padding(16)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 24)
+                }
+            }
+            .navigationTitle(L10n.text(.statisticsTab))
+        }
+    }
+}
+
+private struct EmptyStatsView: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "chart.bar.xaxis")
+                .font(.system(size: 44))
+                .foregroundStyle(.secondary)
+
+            Text(L10n.text(.noChartData))
+                .font(.headline)
+
+            Text(L10n.text(.noChartDataMessage))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: 220)
     }
 }
 
@@ -230,10 +442,10 @@ private struct EmptyWinsView: View {
                 .background(.orange.opacity(0.14), in: Circle())
 
             VStack(spacing: 8) {
-                Text("Zapisz swój pierwszy sukces")
+                Text(L10n.text(.firstWinTitle))
                     .font(.title2.bold())
 
-                Text("Mały postęp też się liczy. Dodaj jedną rzecz, która dzisiaj poszła dobrze.")
+                Text(L10n.text(.firstWinMessage))
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -243,7 +455,7 @@ private struct EmptyWinsView: View {
             Button {
                 addAction()
             } label: {
-                Label("Dodaj sukces", systemImage: "plus")
+                Label(L10n.text(.addWin), systemImage: "plus")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
             }
